@@ -1,0 +1,45 @@
+
+## 📁 **.github/CODEOWNERS**
+
+```txt
+# Code owners for the entire repository
+* @equipe-technique
+
+# Backend specific
+/backend/ @backend-team
+/backend/src/controllers/ @api-team
+/backend/src/models/ @database-team
+/backend/src/services/ @backend-team
+
+# Frontend specific
+/frontend/ @frontend-team
+/frontend/src/components/ @ui-team
+/frontend/src/pages/ @frontend-team
+/frontend/src/store/ @state-management-team
+
+# Infrastructure
+/infrastructure/ @devops-team
+/docker/ @devops-team
+/terraform/ @devops-team
+
+# Documentation
+/docs/ @documentation-team
+
+# Configuration files
+.github/ @tech-leads
+package.json @tech-leads
+tsconfig.json @tech-leads
+
+# Database related
+/migrations/ @database-team
+/scripts/database/ @database-team
+
+# Security related
+**/security/ @security-team
+**/auth/ @security-team
+
+# Payment integration
+**/payment/ @payment-team @security-team
+
+# Admin features
+**/admin/ @admin-team @security-team

@@ -1,0 +1,295 @@
+parrainage-etudiants/
+│
+├── 📁 .github/
+│   ├── 📁 workflows/
+│   │   ├── ci-cd.yml
+│   │   ├── deploy-prod.yml
+│   │   └── tests.yml
+│   └── PULL_REQUEST_TEMPLATE.md
+│
+├── 📁 backend/
+│   ├── 📁 src/
+│   │   ├── 📁 config/
+│   │   │   ├── database.ts
+│   │   │   ├── supabase.ts
+│   │   │   ├── redis.ts
+│   │   │   ├── payment-gateways.ts
+│   │   │   └── email.ts
+│   │   │
+│   │   ├── 📁 controllers/
+│   │   │   ├── auth.controller.ts
+│   │   │   ├── student.controller.ts
+│   │   │   ├── payment.controller.ts
+│   │   │   ├── admin.controller.ts
+│   │   │   ├── receipt.controller.ts
+│   │   │   └── dashboard.controller.ts
+│   │   │
+│   │   ├── 📁 middleware/
+│   │   │   ├── auth.middleware.ts
+│   │   │   ├── validation.middleware.ts
+│   │   │   ├── rate-limit.middleware.ts
+│   │   │   ├── logger.middleware.ts
+│   │   │   └── error.middleware.ts
+│   │   │
+│   │   ├── 📁 models/
+│   │   │   ├── student.model.ts
+│   │   │   ├── filiere.model.ts
+│   │   │   ├── payment.model.ts
+│   │   │   ├── receipt.model.ts
+│   │   │   ├── budget.model.ts
+│   │   │   └── audit.model.ts
+│   │   │
+│   │   ├── 📁 routes/
+│   │   │   ├── index.ts
+│   │   │   ├── auth.routes.ts
+│   │   │   ├── student.routes.ts
+│   │   │   ├── payment.routes.ts
+│   │   │   ├── admin.routes.ts
+│   │   │   └── public.routes.ts
+│   │   │
+│   │   ├── 📁 services/
+│   │   │   ├── auth.service.ts
+│   │   │   ├── payment.service.ts
+│   │   │   ├── receipt.service.ts
+│   │   │   ├── qrcode.service.ts
+│   │   │   ├── notification.service.ts
+│   │   │   ├── export.service.ts
+│   │   │   └── analytics.service.ts
+│   │   │
+│   │   ├── 📁 utils/
+│   │   │   ├── validators.ts
+│   │   │   ├── helpers.ts
+│   │   │   ├── currency.ts
+│   │   │   ├── pdf-generator.ts
+│   │   │   ├── logger.ts
+│   │   │   └── cache.ts
+│   │   │
+│   │   ├── 📁 types/
+│   │   │   └── index.ts
+│   │   │
+│   │   ├── 📁 scripts/
+│   │   │   ├── seed-database.ts
+│   │   │   ├── backup.ts
+│   │   │   └── migrations/
+│   │   │
+│   │   ├── app.ts
+│   │   └── server.ts
+│   │
+│   ├── .env.example
+│   ├── .env.development
+│   ├── .env.production
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── Dockerfile
+│   ├── docker-compose.yml
+│   ├── jest.config.js
+│   └── README.md
+│
+├── 📁 frontend/
+│   ├── 📁 public/
+│   │   ├── index.html
+│   │   ├── manifest.json
+│   │   └── 📁 assets/
+│   │       ├── 📁 icons/
+│   │       └── 📁 images/
+│   │
+│   ├── 📁 src/
+│   │   ├── 📁 components/
+│   │   │   ├── 📁 common/
+│   │   │   │   ├── Button/
+│   │   │   │   │   ├── Button.tsx
+│   │   │   │   │   ├── Button.module.css
+│   │   │   │   │   └── index.ts
+│   │   │   │   ├── Input/
+│   │   │   │   ├── Card/
+│   │   │   │   ├── Modal/
+│   │   │   │   ├── Table/
+│   │   │   │   ├── Loader/
+│   │   │   │   └── Toast/
+│   │   │   │
+│   │   │   ├── 📁 layout/
+│   │   │   │   ├── Header/
+│   │   │   │   ├── Sidebar/
+│   │   │   │   ├── Footer/
+│   │   │   │   └── DashboardLayout/
+│   │   │   │
+│   │   │   ├── 📁 student/
+│   │   │   │   ├── PaymentForm/
+│   │   │   │   ├── ReceiptView/
+│   │   │   │   ├── ProfileCard/
+│   │   │   │   └── PaymentHistory/
+│   │   │   │
+│   │   │   ├── 📁 admin/
+│   │   │   │   ├── 📁 charts/
+│   │   │   │   │   ├── RevenueChart/
+│   │   │   │   │   ├── BudgetChart/
+│   │   │   │   │   └── PaymentTrendsChart/
+│   │   │   │   │
+│   │   │   │   ├── 📁 widgets/
+│   │   │   │   │   ├── StatsCard/
+│   │   │   │   │   ├── RecentPayments/
+│   │   │   │   │   └── BudgetOverview/
+│   │   │   │   │
+│   │   │   │   └── 📁 tables/
+│   │   │   │       ├── PaymentsTable/
+│   │   │   │       └── StudentsTable/
+│   │   │   │
+│   │   │   └── 📁 auth/
+│   │   │       ├── LoginForm/
+│   │   │       └── RegisterForm/
+│   │   │
+│   │   ├── 📁 pages/
+│   │   │   ├── 📁 student/
+│   │   │   │   ├── Dashboard.tsx
+│   │   │   │   ├── Payment.tsx
+│   │   │   │   ├── Receipt.tsx
+│   │   │   │   ├── Profile.tsx
+│   │   │   │   └── History.tsx
+│   │   │   │
+│   │   │   ├── 📁 admin/
+│   │   │   │   ├── Dashboard.tsx
+│   │   │   │   ├── Payments.tsx
+│   │   │   │   ├── Budget.tsx
+│   │   │   │   ├── Students.tsx
+│   │   │   │   ├── Reports.tsx
+│   │   │   │   └── Settings.tsx
+│   │   │   │
+│   │   │   └── 📁 public/
+│   │   │       ├── Home.tsx
+│   │   │       ├── Login.tsx
+│   │   │       └── ForgotPassword.tsx
+│   │   │
+│   │   ├── 📁 hooks/
+│   │   │   ├── useAuth.ts
+│   │   │   ├── usePayments.ts
+│   │   │   ├── useStudents.ts
+│   │   │   ├── useDashboard.ts
+│   │   │   ├── useExport.ts
+│   │   │   └── useWebSocket.ts
+│   │   │
+│   │   ├── 📁 services/
+│   │   │   ├── api/
+│   │   │   │   ├── axios.ts
+│   │   │   │   ├── auth.api.ts
+│   │   │   │   ├── payment.api.ts
+│   │   │   │   ├── student.api.ts
+│   │   │   │   └── admin.api.ts
+│   │   │   │
+│   │   │   ├── supabase/
+│   │   │   │   ├── client.ts
+│   │   │   │   ├── auth.ts
+│   │   │   │   └── realtime.ts
+│   │   │   │
+│   │   │   └── websocket/
+│   │   │       └── client.ts
+│   │   │
+│   │   ├── 📁 store/
+│   │   │   ├── 📁 slices/
+│   │   │   │   ├── auth.slice.ts
+│   │   │   │   ├── payment.slice.ts
+│   │   │   │   ├── student.slice.ts
+│   │   │   │   └── ui.slice.ts
+│   │   │   │
+│   │   │   ├── index.ts
+│   │   │   └── store.ts
+│   │   │
+│   │   ├── 📁 utils/
+│   │   │   ├── formatters.ts
+│   │   │   ├── validators.ts
+│   │   │   ├── currency.ts
+│   │   │   └── helpers.ts
+│   │   │
+│   │   ├── 📁 styles/
+│   │   │   ├── globals.css
+│   │   │   ├── theme.css
+│   │   │   └── 📁 components/
+│   │   │
+│   │   ├── 📁 constants/
+│   │   │   ├── routes.ts
+│   │   │   ├── payment-methods.ts
+│   │   │   └── filieres.ts
+│   │   │
+│   │   ├── App.tsx
+│   │   ├── main.tsx
+│   │   ├── router.tsx
+│   │   └── vite-env.d.ts
+│   │
+│   ├── .env.example
+│   ├── .env.development
+│   ├── .env.production
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.js
+│   ├── postcss.config.js
+│   ├── Dockerfile
+│   └── README.md
+│
+├── 📁 shared/
+│   ├── 📁 types/
+│   │   └── index.ts
+│   ├── 📁 schemas/
+│   │   └── index.ts
+│   └── package.json
+│
+├── 📁 infrastructure/
+│   ├── 📁 terraform/
+│   │   ├── main.tf
+│   │   ├── variables.tf
+│   │   └── outputs.tf
+│   │
+│   ├── 📁 docker/
+│   │   ├── nginx/
+│   │   │   └── nginx.conf
+│   │   ├── redis/
+│   │   │   └── redis.conf
+│   │   └── postgres/
+│   │       └── init.sql
+│   │
+│   └── 📁 kubernetes/
+│       ├── deployment.yaml
+│       ├── service.yaml
+│       ├── ingress.yaml
+│       └── configmap.yaml
+│
+├── 📁 scripts/
+│   ├── deploy.sh
+│   ├── backup-db.sh
+│   ├── restore-db.sh
+│   ├── seed-data.sh
+│   └── monitor.sh
+│
+├── 📁 docs/
+│   ├── 📁 api/
+│   │   └── swagger.yaml
+│   ├── 📁 architecture/
+│   │   └── diagrams.md
+│   ├── 📁 deployment/
+│   │   └── guide.md
+│   └── 📁 user-guides/
+│       ├── student.md
+│       └── admin.md
+│
+├── 📁 tests/
+│   ├── 📁 backend/
+│   │   ├── unit/
+│   │   ├── integration/
+│   │   └── e2e/
+│   │
+│   ├── 📁 frontend/
+│   │   ├── unit/
+│   │   ├── integration/
+│   │   └── e2e/
+│   │
+│   └── 📁 cypress/
+│       ├── fixtures/
+│       └── integration/
+│
+├── .gitignore
+├── .dockerignore
+├── .eslintrc.json
+├── .prettierrc
+├── package.json (root)
+├── turbo.json
+├── README.md
+└── LICENSE

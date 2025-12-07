@@ -1,0 +1,319 @@
+name: Production Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to deploy (e.g., v1.2.3)'
+        required: true
+        default: 'latest'
+      force_deploy:
+        description: 'Force deployment even if tests fail'
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - 'v*'
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  ENVIRONMENT: production
+
+jobs:
+  pre-deployment-checks:
+    name: Pre-deployment Checks
+    runs-on: ubuntu-latest
+    
+    outputs:
+      can_deploy: ${{ steps.check.outputs.can_deploy }}
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    
+    - name: Check production readiness
+      id: check
+      run: |
+        # Vérifier si le tag existe
+        if [[ "${{ github.event.inputs.version }}" != "latest" ]]; then
+          git fetch --tags
+          if git rev-parse "${{ github.event.inputs.version }}" >/dev/null 2>&1; then
+            echo "✅ Tag ${{ github.event.inputs.version }} exists"
+            echo "can_deploy=true" >> $GITHUB_OUTPUT
+          else
+            echo "❌ Tag ${{ github.event.inputs.version }} does not exist"
+            echo "can_deploy=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+        else
+          echo "✅ Using latest version"
+          echo "can_deploy=true" >> $GITHUB_OUTPUT
+        fi
+    
+    - name: Check database migrations
+      run: |
+        echo "Checking for pending migrations..."
+        # Cette étape vérifie s'il y a des migrations en attente
+        # À adapter selon votre système de migration
+        if [ -f "./backend/scripts/check-migrations.sh" ]; then
+          chmod +x ./backend/scripts/check-migrations.sh
+          ./backend/scripts/check-migrations.sh
+        else
+          echo "⚠️ No migration check script found"
+        fi
+    
+    - name: Security scan
+      uses: anchore/scan-action@v3
+      with:
+        path: "./backend"
+        fail-build: ${{ !inputs.force_deploy }}
+    
+    - name: Dependency vulnerability check
+      uses: snyk/actions/node@master
+      env:
+        SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      with:
+        args: --severity-threshold=high
+        command: test
+        targetFile: ./backend/package.json
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: pre-deployment-checks
+    if: needs.pre-deployment-checks.outputs.can_deploy == 'true'
+    
+    environment:
+      name: production
+      url: https://parrainage.edu
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Setup deployment environment
+      run: |
+        echo "ENVIRONMENT=production" >> $GITHUB_ENV
+        echo "DEPLOY_VERSION=${{ github.event.inputs.version || github.ref_name }}" >> $GITHUB_ENV
+        echo "DEPLOY_TIMESTAMP=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_ENV
+    
+    - name: Configure AWS credentials
+      if: env.ENVIRONMENT == 'production'
+      uses: aws-actions/configure-aws-credentials@v2
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: ${{ secrets.AWS_REGION }}
+    
+    - name: Login to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Pull Docker images
+      run: |
+        docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ env.DEPLOY_VERSION }}
+        docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ env.DEPLOY_VERSION }}
+        
+        # Tag images for production
+        docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ env.DEPLOY_VERSION }} \
+                   ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:production
+        
+        docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ env.DEPLOY_VERSION }} \
+                   ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:production
+        
+        docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:production
+        docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:production
+    
+    - name: Update Kubernetes deployment
+      if: env.ENVIRONMENT == 'production'
+      run: |
+        # Mettre à jour l'image dans le fichier de déploiement Kubernetes
+        sed -i "s|image: .*/backend:.*|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ env.DEPLOY_VERSION }}|" \
+          ./infrastructure/kubernetes/backend-deployment.yaml
+        
+        sed -i "s|image: .*/frontend:.*|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend:${{ env.DEPLOY_VERSION }}|" \
+          ./infrastructure/kubernetes/frontend-deployment.yaml
+        
+        # Appliquer la configuration Kubernetes
+        kubectl apply -f ./infrastructure/kubernetes/namespace.yaml
+        kubectl apply -f ./infrastructure/kubernetes/configmap.yaml
+        kubectl apply -f ./infrastructure/kubernetes/secrets.yaml
+        kubectl apply -f ./infrastructure/kubernetes/backend-deployment.yaml
+        kubectl apply -f ./infrastructure/kubernetes/frontend-deployment.yaml
+        kubectl apply -f ./infrastructure/kubernetes/services.yaml
+        kubectl apply -f ./infrastructure/kubernetes/ingress.yaml
+        
+        # Vérifier le déploiement
+        kubectl rollout status deployment/backend -n parrainage --timeout=300s
+        kubectl rollout status deployment/frontend -n parrainage --timeout=300s
+    
+    - name: Run database migrations
+      env:
+        DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        NODE_ENV: production
+      run: |
+        # Exécuter les migrations de base de données
+        docker run --rm \
+          -e DATABASE_URL="${{ secrets.PRODUCTION_DATABASE_URL }}" \
+          -e NODE_ENV=production \
+          ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend:${{ env.DEPLOY_VERSION }} \
+          npm run migrate
+    
+    - name: Verify deployment
+      run: |
+        echo "Verifying production deployment..."
+        
+        # Vérifier la santé de l'API
+        for i in {1..30}; do
+          if curl -f https://api.parrainage.edu/health; then
+            echo "✅ API is healthy"
+            break
+          fi
+          if [ $i -eq 30 ]; then
+            echo "❌ API health check failed after 30 attempts"
+            exit 1
+          fi
+          echo "⏳ Waiting for API to be healthy... (attempt $i/30)"
+          sleep 5
+        done
+        
+        # Vérifier la santé du frontend
+        if curl -f https://parrainage.edu; then
+          echo "✅ Frontend is healthy"
+        else
+          echo "❌ Frontend health check failed"
+          exit 1
+        fi
+        
+        # Vérifier la base de données
+        curl -H "Authorization: Bearer ${{ secrets.API_TEST_TOKEN }}" \
+          https://api.parrainage.edu/api/health/db
+        
+        echo "✅ All systems operational"
+    
+    - name: Create deployment record
+      run: |
+        # Enregistrer le déploiement dans la base de données
+        curl -X POST \
+          https://api.parrainage.edu/api/admin/deployments \
+          -H "Authorization: Bearer ${{ secrets.ADMIN_TOKEN }}" \
+          -H "Content-Type: application/json" \
+          -d "{
+            \"version\": \"${{ env.DEPLOY_VERSION }}\",
+            \"environment\": \"${{ env.ENVIRONMENT }}\",
+            \"timestamp\": \"${{ env.DEPLOY_TIMESTAMP }}\",
+            \"commit\": \"${{ github.sha }}\",
+            \"deployed_by\": \"${{ github.actor }}\"
+          }"
+    
+    - name: Send deployment notifications
+      run: |
+        # Envoyer une notification Slack
+        curl -X POST -H 'Content-type: application/json' \
+          --data "{
+            \"text\": \"🚀 Déploiement production réussi!\",
+            \"blocks\": [
+              {
+                \"type\": \"section\",
+                \"text\": {
+                  \"type\": \"mrkdwn\",
+                  \"text\": \"*Déploiement production réussi!* :rocket:\"
+                }
+              },
+              {
+                \"type\": \"section\",
+                \"fields\": [
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Version:*\n${{ env.DEPLOY_VERSION }}\"
+                  },
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Déployé par:*\n${{ github.actor }}\"
+                  },
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Commit:*\n\`${{ github.sha }}\`\"
+                  },
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Environnement:*\n${{ env.ENVIRONMENT }}\"
+                  }
+                ]
+              }
+            ]
+          }" \
+          ${{ secrets.SLACK_WEBHOOK_URL }}
+        
+        # Envoyer un email de notification
+        curl -X POST \
+          https://api.parrainage.edu/api/notifications/email \
+          -H "Authorization: Bearer ${{ secrets.ADMIN_TOKEN }}" \
+          -H "Content-Type: application/json" \
+          -d "{
+            \"to\": \"${{ secrets.ADMIN_EMAIL }}\",
+            \"subject\": \"Déploiement production réussi - ${{ env.DEPLOY_VERSION }}\",
+            \"template\": \"deployment-success\",
+            \"data\": {
+              \"version\": \"${{ env.DEPLOY_VERSION }}\",
+              \"environment\": \"${{ env.ENVIRONMENT }}\",
+              \"timestamp\": \"${{ env.DEPLOY_TIMESTAMP }}\",
+              \"deployed_by\": \"${{ github.actor }}\",
+              \"commit_url\": \"https://github.com/${{ github.repository }}/commit/${{ github.sha }}\"
+            }
+          }"
+    
+    - name: Rollback on failure
+      if: failure()
+      run: |
+        echo "❌ Deployment failed, initiating rollback..."
+        
+        # Revenir à la version précédente
+        kubectl rollout undo deployment/backend -n parrainage
+        kubectl rollout undo deployment/frontend -n parrainage
+        
+        # Vérifier le rollback
+        kubectl rollout status deployment/backend -n parrainage --timeout=300s
+        kubectl rollout status deployment/frontend -n parrainage --timeout=300s
+        
+        # Envoyer une notification d'échec
+        curl -X POST -H 'Content-type: application/json' \
+          --data "{
+            \"text\": \"❌ Déploiement production échoué - Rollback effectué\",
+            \"blocks\": [
+              {
+                \"type\": \"section\",
+                \"text\": {
+                  \"type\": \"mrkdwn\",
+                  \"text\": \"*❌ Déploiement échoué - Rollback effectué*\"
+                }
+              },
+              {
+                \"type\": \"section\",
+                \"fields\": [
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Version:*\n${{ env.DEPLOY_VERSION }}\"
+                  },
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Environnement:*\n${{ env.ENVIRONMENT }}\"
+                  },
+                  {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"*Erreur:*\nVoir les logs GitHub Actions\"
+                  }
+                ]
+              }
+            ]
+          }" \
+          ${{ secrets.SLACK_WEBHOOK_URL }}
+        
+        exit 1
